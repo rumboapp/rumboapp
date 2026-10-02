@@ -1,0 +1,6 @@
+datos/
+respaldos/
+informes/
+importar.xlsx
+importado *.xlsx
+__pycache__/

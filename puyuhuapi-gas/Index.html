@@ -688,9 +688,7 @@ async function pdfTurnos(btn) {
   btn.disabled = true; btn.textContent = 'Generando…';
   try {
     const res = await api('pdfTurnos', S.tok, d);
-    modal('PDF listo', `<p>Se guardó <b>${esc(res.nombre)}</b> en tu Google Drive (carpeta “Informes Puyuhuapi Lodge”).</p>`,
-      `<span class="grow"></span><a href="data:application/pdf;base64,${res.b64}" download="${esc(res.nombre)}"><button>Descargar</button></a>
-       <a href="${esc(res.url)}" target="_blank" rel="noopener"><button class="pri">Abrir PDF</button></a>`);
+    modalPdf('PDF listo', res);
   } catch (e) { toast(e.message, true); }
   btn.disabled = false; btn.textContent = '📄 PDF';
 }
@@ -1269,7 +1267,7 @@ function vInformes() {
       <label>Secciones</label><div class="checks" style="display:grid">${SECCIONES.map(([k, n]) => `<label class="chk"><input type="checkbox" data-fs="${k}" ${F.sec[k] ? 'checked' : ''}> ${n}</label>`).join('')}
         <label class="chk"><input type="checkbox" data-fi="canc" ${F.canc ? 'checked' : ''}> Mostrar canceladas en las tablas</label></div>
       <button class="pri" style="width:100%" data-a="inf-pdf">📄 Generar PDF</button>
-      <p><small>El PDF queda guardado en tu Google Drive, en la carpeta “Informes Puyuhuapi Lodge”.</small></p></div></aside></div>`;
+      <p><small>${window.APP_LOCAL ? 'Se abre listo para imprimir: elige “Guardar como PDF”. Queda una copia en la carpeta “informes” de la app.' : 'El PDF queda guardado en tu Google Drive, en la carpeta “Informes Puyuhuapi Lodge”.'}</small></p></div></aside></div>`;
 }
 const PDF_CSS = `body{font-family:Arial,Helvetica,sans-serif;color:#1c2a27;font-size:11px;margin:24px}
   h1{font-size:18px;color:#1f5f55;margin:0 0 4px}.sub2{color:#63726e;margin:0 0 14px}
@@ -1279,6 +1277,13 @@ const PDF_CSS = `body{font-family:Arial,Helvetica,sans-serif;color:#1c2a27;font-
   .stats{width:100%}.stat{display:inline-block;width:23%;margin:0 1% 8px 0;border:1px solid #dde3df;padding:6px 8px;vertical-align:top}
   .stat b{display:block;font-size:18px;color:#1f5f55}.stat small{color:#63726e}
   .barra{height:8px;background:#1f5f55}small{color:#63726e}`;
+/** Aviso tras generar un PDF. En Google queda en Drive; en la versión local se abre para imprimir o guardar. */
+function modalPdf(titulo, res) {
+  const texto = res.donde ? esc(res.donde) : `Se guardó <b>${esc(res.nombre)}</b> en tu Google Drive (carpeta “Informes Puyuhuapi Lodge”).`;
+  modal(titulo, `<p>${texto}</p>`,
+    `<span class="grow"></span>${res.b64 ? `<a href="data:application/pdf;base64,${res.b64}" download="${esc(res.nombre)}"><button>Descargar</button></a>` : ''}
+     <a href="${esc(res.url)}" target="_blank" rel="noopener"><button class="pri">${res.b64 ? 'Abrir PDF' : 'Abrir para imprimir / guardar PDF'}</button></a>`);
+}
 async function generarPdf(btn) {
   const r = informe();
   if (!r.n) return toast('No hay excursiones en ese rango', true);
@@ -1286,9 +1291,7 @@ async function generarPdf(btn) {
   try {
     const html = `<html><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>${r.html}</body></html>`;
     const res = await api('generarPdf', S.tok, r.titulo, html);
-    modal('Informe listo', `<p>Se guardó <b>${esc(res.nombre)}</b> en tu Google Drive (carpeta “Informes Puyuhuapi Lodge”).</p>`,
-      `<span class="grow"></span><a href="data:application/pdf;base64,${res.b64}" download="${esc(res.nombre)}"><button>Descargar</button></a>
-       <a href="${esc(res.url)}" target="_blank" rel="noopener"><button class="pri">Abrir PDF</button></a>`);
+    modalPdf('Informe listo', res);
   } catch (e) { toast(e.message, true); }
   btn.disabled = false; btn.textContent = '📄 Generar PDF';
 }

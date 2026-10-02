@@ -1,0 +1,87 @@
+PUYUHUAPI LODGE & SPA · ANIMACIONES — VERSIÓN SIN INTERNET (Mac)
+=================================================================
+
+Es la misma app que la versión de Google, pero todo funciona dentro de tu Mac:
+no necesita internet para nada. Los datos quedan en la carpeta "datos" y se
+respalda solo cada día en la carpeta "respaldos".
+
+
+1) INSTALAR PYTHON (una sola vez, MIENTRAS TENGAS INTERNET)
+-----------------------------------------------------------
+  a. Entra a  https://www.python.org/downloads/
+  b. Toca el botón amarillo "Download Python 3.x.x".
+  c. Abre el archivo descargado (.pkg) y sigue los pasos: Continuar > Aceptar > Instalar.
+  d. Para comprobarlo: abre la app "Terminal" (⌘ + Espacio, escribe Terminal), escribe
+        python3 --version
+     y presiona Enter. Debe responder algo como "Python 3.13.1".
+
+  Si en vez de eso aparece un aviso para instalar las "herramientas de desarrollo",
+  todavía no se instaló el paso c (también puedes aceptar ese aviso: instala Python, pero
+  tarda más).
+
+
+2) DEJAR LA CARPETA EN SU LUGAR
+-------------------------------
+  a. Descomprime el .zip (doble clic).
+  b. Mueve la carpeta "PuyuhuapiApp" a tu carpeta Documentos.
+     (Ahí quedan tus datos; no la dejes en Descargas ni en el Escritorio si los limpias seguido.)
+  c. Una sola vez, abre Terminal, pega esta línea y presiona Enter:
+        xattr -dr com.apple.quarantine ~/Documents/PuyuhuapiApp
+     Esto le dice al Mac que confíe en la carpeta, para que el doble clic funcione.
+
+
+3) ABRIR LA APP (cada día)
+--------------------------
+  Doble clic en  "Abrir App.command"  (dentro de la carpeta).
+  Se abre una ventana negra (el "motor" de la app) y luego el navegador con la app.
+
+  - Deja la ventana negra abierta mientras uses la app. Puedes minimizarla.
+  - Para cerrar la app: cierra esa ventana (o presiona Ctrl + C dentro de ella).
+  - Si el doble clic no funciona, abre Terminal y escribe:
+        cd ~/Documents/PuyuhuapiApp && python3 app.py
+  - Tip: arrastra "Abrir App.command" al Dock (lado derecho) para tenerlo a mano.
+
+  Primer ingreso: Matias Abarca, PIN 1234 (cámbialo en la pestaña Guías).
+  Guías de ejemplo: Guía 1 (1111), Guía 2 (2222).
+
+
+4) TRAER TUS DATOS DE LA VERSIÓN DE GOOGLE (opcional, mientras tengas internet)
+-------------------------------------------------------------------------------
+  a. Abre la Planilla "Puyuhuapi Lodge - Datos" en Google Drive.
+  b. Archivo > Descargar > Microsoft Excel (.xlsx).
+  c. Cambia el nombre del archivo a   importar.xlsx   y ponlo dentro de la carpeta PuyuhuapiApp.
+  d. Abre la app. En la ventana negra verás "Importando datos…". Listo.
+     (El archivo queda renombrado como "importado …xlsx" para que no se vuelva a importar.)
+  Importar reemplaza los datos actuales de la app local (antes se hace un respaldo).
+
+
+5) LOS GUÍAS DESDE SUS CELULARES (si en el lodge hay una red WiFi, aunque no tenga internet)
+-------------------------------------------------------------------------------------------
+  Al abrir la app, la ventana negra muestra una dirección como:
+        Desde celulares en la misma red WiFi:   http://192.168.1.23:8765
+  Los guías conectados a esa misma red WiFi la escriben en Safari/Chrome y entran con su PIN.
+  - La primera vez el Mac puede preguntar si permites conexiones entrantes a "Python": Permitir.
+  - Tu Mac debe estar encendido, sin dormir y con la app abierta.
+  - La dirección puede cambiar de un día a otro: revísala en la ventana negra.
+  Si no hay ninguna red WiFi, la app funciona igual, pero solo en tu Mac.
+
+
+6) PDF E IMPRESIÓN
+------------------
+  Los botones "PDF" (Turnos) y "Generar PDF" (Informes) abren una página lista para imprimir.
+  En el cuadro de impresión elige "Guardar como PDF" (abajo a la izquierda).
+  Queda una copia de cada uno en la carpeta "informes".
+  (El botón de WhatsApp sigue sirviendo para copiar el texto; abrir WhatsApp requiere internet.)
+
+
+7) RESPALDOS
+------------
+  Cada vez que abres la app se guarda una copia del día en "respaldos" (se conservan 60 días).
+  Para recuperar un día: cierra la app, copia el respaldo que quieras a la carpeta "datos"
+  y cámbiale el nombre a  puyuhuapi.db .
+  Recomendado: copia de vez en cuando la carpeta PuyuhuapiApp completa a un pendrive.
+
+
+8) ACTUALIZAR LA APP EN EL FUTURO
+---------------------------------
+  Reemplaza solo  app.py  y  web/index.html . No borres la carpeta "datos".
