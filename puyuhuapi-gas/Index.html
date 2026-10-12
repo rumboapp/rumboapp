@@ -276,6 +276,15 @@ const J = (s, def) => { if (s && typeof s === 'object') return s; try { return s
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const num = v => Number(String(v || '').replace(',', '.')) || 0;
 const ESTADOS = ['Programada', 'Confirmada', 'Realizada', 'Cancelada'];
+const clp = n => '$' + Math.round(n || 0).toLocaleString('es-CL');
+/** Valor de una excursión: usa el guardado en la excursión; si no tiene, el valor actual de la actividad. */
+function exPrecio(ex) {
+  const a = act(ex) || {};
+  const propio = ex.precio !== undefined && ex.precio !== '';
+  return { unit: num(propio ? ex.precio : a.precio), tipo: (propio ? ex.precioTipo : a.precioTipo) === 'total' ? 'total' : 'persona' };
+}
+const exValor = ex => { const p = exPrecio(ex); return p.tipo === 'total' ? p.unit : p.unit * exPax(ex); };
+const txtValor = ex => { const p = exPrecio(ex); return !p.unit ? '' : p.tipo === 'total' ? clp(p.unit) + ' (total)' : exPax(ex) + ' × ' + clp(p.unit) + ' = ' + clp(exValor(ex)); };
 const normal = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 function api(fn, ...args) {
@@ -498,13 +507,13 @@ function tarjetaEx(ex, conFecha) {
   const a = act(ex) || {};
   const gs = exGuias(ex).map(id => (guia(id) || {}).nombre || '?');
   const r = ex.recursoId && by('Recursos', ex.recursoId);
-  const cl = lines(a.checklist); const hechos = J(ex.checklist, []).filter(x => cl.includes(x)).length;
   const pax = J(ex.pasajeros, []);
+  const val = esJefe() && exValor(ex);
   const rs = restricciones(ex);
   return `<div class="ex ${ex.estado === 'Cancelada' ? 'cancel' : ''}" style="border-left-color:${esc(a.color || '#1f5f55')}" data-a="editar-ex" data-id="${esc(ex.id)}">
     <div class="hora">${esc(ex.inicio || '--:--')}<small>${esc(finEx(ex))}</small>${conFecha ? `<small>${esc(fCorta(ex.fecha))}</small>` : ''}</div>
     <div class="body"><b>${esc(nomAct(ex))}</b> <span class="badge b-${esc(ex.estado)}">${esc(ex.estado || 'Programada')}</span>
-      <div class="meta">👤 ${gs.length ? esc(gs.join(', ')) : '<i>sin guía</i>'}${r ? ' · 🚐 ' + esc(r.nombre) : ''} · 👥 ${exPax(ex)} pax${cl.length ? ` · ✓ ${hechos}/${cl.length}` : ''}</div>
+      <div class="meta">👤 ${gs.length ? esc(gs.join(', ')) : '<i>sin guía</i>'}${r ? ' · 🚐 ' + esc(r.nombre) : ''} · 👥 ${exPax(ex)} pax${val ? ' · 💲 ' + clp(val) : ''}</div>
       ${pax.length ? `<div class="meta">${esc(pax.map(p => paxNombre(p) + (num(p.pax) > 1 ? ' ×' + p.pax : '')).join(' · '))}</div>` : ''}
       ${rs.map(x => `<div class="alert info">📋 ${esc(x)}</div>`).join('')}
       ${ex.notas ? `<div class="meta">📝 ${esc(ex.notas)}</div>` : ''}
@@ -525,7 +534,8 @@ function vDia() {
   const paxDia = vv.reduce((a, e) => a + exPax(e), 0);
   const nAl = vv.reduce((a, e) => a + alertas(e).filter(x => x.t === 'err').length, 0);
   const rs = [...new Set(vv.flatMap(restricciones))];
-  const pend = vv.reduce((a, e) => { const cl = lines((act(e) || {}).checklist); return a + cl.filter(x => !J(e.checklist, []).includes(x)).length; }, 0);
+  const valDia = vv.reduce((a, e) => a + exValor(e), 0);
+  const mias = vv.filter(e => exGuias(e).includes(S.me.guiaId)).length;
   return `<div class="bar"><button data-a="dia-mov" data-n="-1">‹</button><input type="date" value="${f}" data-a="dia-fecha"><button data-a="dia-mov" data-n="1">›</button>
       <button data-a="dia-hoy">Hoy</button><span class="grow"></span>
       ${esJefe() ? '<button data-a="copiar-dia">📲 WhatsApp</button><button data-a="imprimir">🖨️</button>' : ''}<button class="pri" data-a="nueva-ex">+ Excursión</button></div>
@@ -534,7 +544,7 @@ function vDia() {
       <div class="stats">
         <div class="stat"><b>${vv.length}</b><small>excursiones</small></div>
         <div class="stat"><b>${paxDia}</b><small>pasajeros</small></div>
-        <div class="stat"><b style="${pend ? 'color:var(--warn)' : ''}">${pend}</b><small>tareas de checklist pendientes</small></div>
+        ${esJefe() ? `<div class="stat"><b>${clp(valDia)}</b><small>valor del día</small></div>` : `<div class="stat"><b>${mias}</b><small>mis excursiones</small></div>`}
         <div class="stat"><b style="${nAl ? 'color:var(--err)' : ''}">${nAl}</b><small>conflictos</small></div>
       </div>
       ${exs.map(e => tarjetaEx(e)).join('') || '<div class="empty">No hay excursiones este día.<br><br><button class="pri" data-a="nueva-ex">+ Agregar excursión</button></div>'}
@@ -861,11 +871,12 @@ function vLista(seg) {
 /* ───────────── modal EXCURSIÓN ───────────── */
 let E = null;
 function nuevaEx(fecha) {
-  abrirEx({ id: '', fecha: fecha || S.fecha, inicio: '09:00', fin: '', actividadId: '', guias: S.me.guiaId || '', recursoId: '', pasajeros: '[]', estado: 'Programada', checklist: '[]', notas: '' });
+  abrirEx({ id: '', fecha: fecha || S.fecha, inicio: '09:00', fin: '', actividadId: '', guias: S.me.guiaId || '', recursoId: '', pasajeros: '[]', estado: 'Programada', notas: '', precio: '', precioTipo: '' });
 }
 function abrirEx(ex) {
-  E = Object.assign({}, ex, { _pax: J(ex.pasajeros, []).map(p => Object.assign({}, p)), _chk: J(ex.checklist, []) });
+  E = Object.assign({}, ex, { _pax: J(ex.pasajeros, []).map(p => Object.assign({}, p)) });
   if (!E.fin && E.actividadId) E.fin = finEx(E);
+  if ((E.precio === undefined || E.precio === '') && E.actividadId) { const p0 = exPrecio(E); E.precio = p0.unit ? String(p0.unit) : ''; E.precioTipo = p0.tipo; }
   const acts = T('Actividades').filter(a => a.activo !== 'no' || a.id === E.actividadId);
   const cats = [...new Set(acts.map(a => a.categoria || 'Otras'))];
   modal(E.id ? 'Editar excursión' : 'Nueva excursión', `
@@ -877,10 +888,12 @@ function abrirEx(ex) {
       <label>Término<input type="time" name="fin" value="${esc(E.fin)}"></label></div>
     <div class="grid2"><label>Estado<select name="estado">${ESTADOS.map(s => `<option ${E.estado === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
       <label>Vehículo / bote<select name="recursoId"><option value="">Ninguno</option>${T('Recursos').map(r => `<option value="${esc(r.id)}" ${r.id === E.recursoId ? 'selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></label></div>
+    <div class="grid3"><label>Valor ($)<input type="number" min="0" step="500" name="precio" value="${esc(E.precio)}" placeholder="0"></label>
+      <label>Se cobra<select name="precioTipo"><option value="persona">Por persona</option><option value="total" ${E.precioTipo === 'total' ? 'selected' : ''}>Total por salida</option></select></label>
+      <label>Total<div id="exvalor" style="font-size:18px;font-weight:700;color:var(--pri);padding:6px 0"></div></label></div>
     <label>Guías</label><div id="exguias"></div>
     <label>Pasajeros</label><div id="expax"></div>
     <datalist id="dlh">${T('Huespedes').map(h => `<option value="${esc(hLabel(h))}">`).join('')}</datalist>
-    <div id="exchk"></div>
     <label>Notas / requerimientos<textarea name="notas" placeholder="Punto de encuentro, pedidos a cocina, observaciones…">${esc(E.notas)}</textarea></label>
     <div id="exalert"></div>
     ${E.actualizado ? `<small>Última modificación: ${esc(E.actualizado)} por ${esc(E.actualizadoPor)}</small>` : ''}`,
@@ -892,7 +905,7 @@ function abrirEx(ex) {
 const hLabel = h => h.nombre + (h.habitacion ? ' · hab. ' + h.habitacion : '');
 function exLeer() {
   const b = $('#mbox');
-  ['actividadId', 'fecha', 'inicio', 'fin', 'estado', 'recursoId', 'notas'].forEach(k => { const el = b.querySelector(`[name="${k}"]`); if (el) E[k] = el.value; });
+  ['actividadId', 'fecha', 'inicio', 'fin', 'estado', 'recursoId', 'notas', 'precio', 'precioTipo'].forEach(k => { const el = b.querySelector(`[name="${k}"]`); if (el) E[k] = el.value; });
   E.guias = [...b.querySelectorAll('[data-g]:checked')].map(x => x.dataset.g).join(',');
   b.querySelectorAll('[data-pi]').forEach(el => {
     const p = E._pax[+el.dataset.pi]; if (!p) return;
@@ -901,8 +914,7 @@ function exLeer() {
     else { const v = el.value.trim(); const h = T('Huespedes').find(x => hLabel(x) === v) || T('Huespedes').find(x => normal(x.nombre) === normal(v));
       p.h = h ? h.id : ''; p.nombre = h ? '' : v; if (h) p.hab = ''; }
   });
-  E._chk = [...b.querySelectorAll('[data-ck]:checked')].map(x => x.dataset.ck);
-  E.pasajeros = JSON.stringify(E._pax); E.checklist = JSON.stringify(E._chk);
+  E.pasajeros = JSON.stringify(E._pax);
 }
 function exPartes() {
   const a = act(E) || null;
@@ -923,8 +935,7 @@ function exPartes() {
       <button class="sm" data-a="px-del" data-i="${i}" title="Quitar">✕</button><div id="pxr-${i}" style="grid-column:1/-1">${pxInfo(p)}</div></div>`;
   }).join('') + `<div class="row" style="margin-bottom:12px"><button class="sm" data-a="px-add">+ Pasajero</button><small>&nbsp;Escribe el nombre: si es nuevo, se guarda solo en Huéspedes.</small>
      <span class="grow"></span><b>${exPax(E)} pax</b>${a && num(a.capacidad) ? `<small>&nbsp;/ máx ${esc(a.capacidad)}</small>` : ''}</div>`;
-  const cl = lines(a && a.checklist);
-  $('#exchk').innerHTML = cl.length ? `<label>Checklist de preparación</label><div class="card" style="padding:8px 12px">${cl.map(x => `<label class="chk"><input type="checkbox" data-ck="${esc(x)}" ${E._chk.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>` : '';
+  pintarValor();
   const nec = necesidad([E]);
   const eq = Object.keys(nec).map(k => { const im = by('Implementos', k); return im ? im.nombre + ': ' + nec[k] : ''; }).filter(Boolean);
   $('#exalert').innerHTML = (eq.length ? `<div class="alert info">🎒 Implementos: ${esc(eq.join(' · '))}</div>` : '') + alertHTML(alertas(E));
@@ -942,6 +953,8 @@ function exCambio(el) {
   if (n === 'actividadId' || n === 'inicio') {
     const a = act(E);
     if (a && E.inicio) { E.fin = fromM(toM(E.inicio) + (num(a.duracion) || 60)); $('#mbox [name="fin"]').value = E.fin; }
+    if (n === 'actividadId' && a) { E.precio = a.precio || ''; E.precioTipo = a.precioTipo === 'total' ? 'total' : 'persona';
+      $('#mbox [name="precio"]').value = E.precio; $('#mbox [name="precioTipo"]').value = E.precioTipo; }
     if (n === 'actividadId' && a && a.recursoId && !E.recursoId) { E.recursoId = a.recursoId; $('#mbox [name="recursoId"]').value = a.recursoId; }
   }
   if (el.dataset.ck != null) return;
@@ -953,7 +966,13 @@ function pxInfo(p) {
   const r = [h.restricciones, h.salud].filter(Boolean).join(' · ');
   return (r ? `<div class="r">⚠️ ${esc(r)}</div>` : '') + (h.tallas ? `<div class="r" style="color:var(--muted)">Tallas: ${esc(h.tallas)}</div>` : '');
 }
-function refrescarExSinPax() { // actualiza alertas sin redibujar los inputs de pasajeros (para no perder el foco)
+function pintarValor() {
+  const el = $('#exvalor'); if (!el) return;
+  const p = exPrecio(E);
+  el.innerHTML = p.unit ? clp(exValor(E)) + (p.tipo === 'persona' ? `<small style="font-size:12px;font-weight:400;color:var(--muted)"> · ${exPax(E)} pax × ${clp(p.unit)}</small>` : '') : '<small style="font-size:12px;font-weight:400;color:var(--muted)">sin valor</small>';
+}
+function refrescarExSinPax() {
+  pintarValor(); // actualiza alertas sin redibujar los inputs de pasajeros (para no perder el foco)
   const tot = $('#expax b'); if (tot) tot.textContent = exPax(E) + ' pax';
   const nec = necesidad([E]);
   const eq = Object.keys(nec).map(k => { const im = by('Implementos', k); return im ? im.nombre + ': ' + nec[k] : ''; }).filter(Boolean);
@@ -967,7 +986,7 @@ async function guardarEx() {
   const errs = alertas(E).filter(a => a.t === 'err');
   const btn = $('#mbox [data-a="guardar-ex"]');
   if (errs.length && !btn.dataset.ok) { btn.dataset.ok = 1; btn.textContent = 'Guardar igual'; return toast('Hay conflictos (en rojo). Toca de nuevo para guardar igual.', true); }
-  const obj = {}; ['id', 'fecha', 'inicio', 'fin', 'actividadId', 'guias', 'recursoId', 'pasajeros', 'estado', 'checklist', 'notas'].forEach(k => obj[k] = E[k] || '');
+  const obj = {}; ['id', 'fecha', 'inicio', 'fin', 'actividadId', 'guias', 'recursoId', 'pasajeros', 'estado', 'notas', 'precio', 'precioTipo'].forEach(k => obj[k] = E[k] || '');
   await guardarObj('Excursiones', obj);
 }
 
@@ -1049,13 +1068,13 @@ function vCat() {
       const imp = J(a.implementos, {}); const r = a.recursoId && by('Recursos', a.recursoId);
       return `<div class="ex ${a.activo === 'no' ? 'cancel' : ''}" data-a="editar-act" data-id="${esc(a.id)}" style="border-left-color:${esc(a.color || '#1f5f55')}"><div class="body">
         <b>${esc(a.nombre)}</b> ${a.activo === 'no' ? '<span class="badge">inactiva</span>' : ''}
-        <div class="meta">${esc([a.duracion ? a.duracion + ' min' : '', a.dificultad, a.longitud, a.capacidad ? 'máx ' + a.capacidad + ' pax' : '', r ? r.nombre : ''].filter(Boolean).join(' · '))}</div>
+        <div class="meta">${esc([num(a.precio) ? clp(a.precio) + (a.precioTipo === 'total' ? ' total' : ' por persona') : '', a.duracion ? a.duracion + ' min' : '', a.dificultad, a.longitud, a.capacidad ? 'máx ' + a.capacidad + ' pax' : '', r ? r.nombre : ''].filter(Boolean).join(' · '))}</div>
         ${a.incluye ? `<div class="meta">${esc(a.incluye)}</div>` : ''}
         ${Object.keys(imp).length ? `<div class="meta">🎒 ${esc(Object.keys(imp).map(k => ((by('Implementos', k) || {}).nombre || k) + ' ×' + imp[k]).join(', '))} por pax</div>` : ''}</div></div>`;
     }).join('') + '</div>').join('') || '<div class="empty">No hay actividades.</div>'}`;
 }
 function abrirAct(a) {
-  a = a || { id: '', nombre: '', categoria: '', duracion: 60, dificultad: '', longitud: '', capacidad: '', recursoId: '', descripcion: '', incluye: '', implementos: '{}', checklist: '', color: '#1f5f55', activo: 'si' };
+  a = a || { id: '', nombre: '', categoria: '', duracion: 60, dificultad: '', longitud: '', capacidad: '', recursoId: '', descripcion: '', incluye: '', implementos: '{}', precio: '', precioTipo: 'persona', color: '#1f5f55', activo: 'si' };
   const imp = J(a.implementos, {}); const ro = !esJefe();
   modal(a.id ? (ro ? a.nombre : 'Editar actividad') : 'Nueva actividad', `<form id="f" class="${ro ? 'ro' : ''}">
     <input type="hidden" name="id" value="${esc(a.id)}">
@@ -1068,11 +1087,12 @@ function abrirAct(a) {
     <div class="grid3"><label>Longitud<input name="longitud" value="${esc(a.longitud)}"></label>
       <label>Máx. pax<input type="number" name="capacidad" value="${esc(a.capacidad)}" placeholder="sin límite"></label>
       <label>Vehículo / bote por defecto<select name="recursoId"><option value="">Ninguno</option>${T('Recursos').map(r => `<option value="${esc(r.id)}" ${r.id === a.recursoId ? 'selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></label></div>
+    <div class="grid2"><label>Valor ($)<input type="number" min="0" step="500" name="precio" value="${esc(a.precio)}" placeholder="0"></label>
+      <label>Se cobra<select name="precioTipo"><option value="persona">Por persona (se multiplica por los pax)</option><option value="total" ${a.precioTipo === 'total' ? 'selected' : ''}>Total por salida (ej. bote completo)</option></select></label></div>
     <label>Qué incluye<textarea name="incluye">${esc(a.incluye)}</textarea></label>
     <label>Descripción<textarea name="descripcion">${esc(a.descripcion)}</textarea></label>
     <label>Implementos por pasajero <small>(0.5 = uno cada dos personas, por ejemplo un kayak doble)</small></label>
     <div class="card" style="padding:6px 12px"><table>${T('Implementos').map(im => `<tr><td>${esc(im.nombre)}</td><td style="width:90px"><input type="number" step="0.5" min="0" data-imp="${esc(im.id)}" value="${esc(imp[im.id] || '')}" placeholder="0"></td></tr>`).join('')}</table></div>
-    <label>Checklist de preparación <small>(una tarea por línea)</small><textarea name="checklist" rows="5">${esc(a.checklist)}</textarea></label>
     <div class="grid2"><label>Color<input type="color" name="color" value="${esc(a.color || '#1f5f55')}" style="height:38px;padding:2px"></label>
       <label>Estado<select name="activo"><option value="si">Activa</option><option value="no" ${a.activo === 'no' ? 'selected' : ''}>Inactiva (no aparece al crear excursiones)</option></select></label></div></form>`,
     ro ? '<span class="grow"></span><button data-a="cerrar">Cerrar</button>'
@@ -1191,6 +1211,7 @@ function informe() {
   const ok = todas.filter(e => e.estado !== 'Cancelada'), canc = todas.length - ok.length;
   const L = F.canc ? todas : ok;
   const pax = ok.reduce((a, e) => a + exPax(e), 0), min = ok.reduce((a, e) => a + durMin(e), 0);
+  const ing = ok.reduce((a, e) => a + exValor(e), 0), ingReal = ok.filter(e => e.estado === 'Realizada').reduce((a, e) => a + exValor(e), 0);
   const hs = new Set(); ok.forEach(e => J(e.pasajeros, []).forEach(p => p.h && hs.add(p.h)));
   const dias = []; for (let f = F.desde; f <= F.hasta && dias.length < 800; f = addD(f, 1)) dias.push(f);
   const filtros = [F.hd || F.hh ? 'horario ' + (F.hd || '00:00') + '–' + (F.hh || '23:59') : '', F.guia ? 'guía: ' + ((guia(F.guia) || {}).nombre || '') : '',
@@ -1206,50 +1227,53 @@ function informe() {
       <div class="stat"><b>${ok.length - real}</b><small>programadas / confirmadas</small></div><div class="stat"><b>${canc}</b><small>canceladas</small></div>
       <div class="stat"><b>${pax}</b><small>pasajeros</small></div><div class="stat"><b>${hs.size}</b><small>huéspedes distintos</small></div>
       <div class="stat"><b>${ok.length ? (Math.round(pax / ok.length * 10) / 10).toLocaleString('es-CL') : 0}</b><small>pax por excursión</small></div>
-      <div class="stat"><b>${hrs(min)}</b><small>horas de actividad</small></div></div>`;
+      <div class="stat"><b>${hrs(min)}</b><small>horas de actividad</small></div>
+      <div class="stat"><b>${clp(ing)}</b><small>ingresos (todas menos canceladas)</small></div>
+      <div class="stat"><b>${clp(ingReal)}</b><small>ingresos de realizadas</small></div>
+      <div class="stat"><b>${clp(pax ? ing / pax : 0)}</b><small>promedio por pasajero</small></div></div>`;
   }
-  const grupo = (key) => { const m = {}; L.forEach(e => { const k = key(e); const g = m[k] = m[k] || { n: 0, pax: 0, min: 0, canc: 0 };
-    if (e.estado === 'Cancelada') g.canc++; else { g.n++; g.pax += exPax(e); g.min += durMin(e); } }); return m; };
+  const grupo = (key) => { const m = {}; L.forEach(e => { const k = key(e); const g = m[k] = m[k] || { n: 0, pax: 0, min: 0, canc: 0, val: 0 };
+    if (e.estado === 'Cancelada') g.canc++; else { g.n++; g.pax += exPax(e); g.min += durMin(e); g.val += exValor(e); } }); return m; };
   if (S2.act) {
     const m = grupo(e => nomAct(e)); const ks = Object.keys(m).sort((a, b) => m[b].n - m[a].n); const mx = Math.max(0, ...ks.map(k => m[k].n));
-    h += `<h3>Por actividad</h3>` + (ks.length ? tablaInf(['Actividad', 'Excursiones', 'Pasajeros', 'Horas', '% del total'].concat(F.canc ? ['Canceladas'] : []),
-      ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td class="num">${ok.length ? Math.round(m[k].n / ok.length * 100) : 0}%</td>${F.canc ? `<td class="num">${m[k].canc}</td>` : ''}<td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
+    h += `<h3>Por actividad</h3>` + (ks.length ? tablaInf(['Actividad', 'Excursiones', 'Pasajeros', 'Horas', 'Ingresos', '% del total'].concat(F.canc ? ['Canceladas'] : []),
+      ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td class="num">${clp(m[k].val)}</td><td class="num">${ok.length ? Math.round(m[k].n / ok.length * 100) : 0}%</td>${F.canc ? `<td class="num">${m[k].canc}</td>` : ''}<td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
   }
   if (S2.guia) {
     const gs = T('Guias').filter(g => (!F.guia || g.id === F.guia) && (g.activo !== 'no' || ok.some(e => exGuias(e).includes(g.id))));
     const rows = gs.map(g => { const mis = ok.filter(e => exGuias(e).includes(g.id)); const r = resumenGuia(g, dias);
-      return { g, n: mis.length, pax: mis.reduce((a, e) => a + exPax(e), 0), min: mis.reduce((a, e) => a + durMin(e), 0), r }; }).sort((a, b) => b.n - a.n);
+      return { g, n: mis.length, pax: mis.reduce((a, e) => a + exPax(e), 0), min: mis.reduce((a, e) => a + durMin(e), 0), val: mis.reduce((a, e) => a + exValor(e), 0), r }; }).sort((a, b) => b.n - a.n);
     const mx = Math.max(0, ...rows.map(x => x.n));
-    h += `<h3>Por guía</h3>` + tablaInf(['Guía', 'Excursiones', 'Pasajeros', 'Horas en actividad', 'Días trabajados', 'Días libres', 'Horas de turno'],
-      rows.map(x => `<tr><td>${esc(x.g.nombre)}</td><td class="num"><b>${x.n}</b></td><td class="num">${x.pax}</td><td class="num">${hrs(x.min)}</td><td class="num">${x.r.trab}</td><td class="num">${x.r.libres}</td><td class="num">${x.r.horas}</td><td>${barra(x.n, mx)}</td></tr>`), true);
+    h += `<h3>Por guía</h3>` + tablaInf(['Guía', 'Excursiones', 'Pasajeros', 'Horas en actividad', 'Ingresos generados', 'Días trabajados', 'Días libres'],
+      rows.map(x => `<tr><td>${esc(x.g.nombre)}</td><td class="num"><b>${x.n}</b></td><td class="num">${x.pax}</td><td class="num">${hrs(x.min)}</td><td class="num">${clp(x.val)}</td><td class="num">${x.r.trab}</td><td class="num">${x.r.libres}</td><td>${barra(x.n, mx)}</td></tr>`), true);
   }
   if (S2.cat) {
     const m = grupo(e => (act(e) || {}).categoria || 'Otras'); const ks = Object.keys(m).sort((a, b) => m[b].n - m[a].n); const mx = Math.max(0, ...ks.map(k => m[k].n));
-    h += `<h3>Por categoría</h3>` + (ks.length ? tablaInf(['Categoría', 'Excursiones', 'Pasajeros', 'Horas'], ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
+    h += `<h3>Por categoría</h3>` + (ks.length ? tablaInf(['Categoría', 'Excursiones', 'Pasajeros', 'Horas', 'Ingresos'], ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td class="num">${clp(m[k].val)}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
   }
   if (S2.tiempo) {
     const porMes = dias.length > 45;
     const m = grupo(e => porMes ? e.fecha.slice(0, 7) : e.fecha); const ks = Object.keys(m).sort(); const mx = Math.max(0, ...ks.map(k => m[k].n));
     const lab = k => porMes ? MESES[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) : fCorta(k);
-    h += `<h3>${porMes ? 'Por mes' : 'Por día'}</h3>` + (ks.length ? tablaInf([porMes ? 'Mes' : 'Día', 'Excursiones', 'Pasajeros', 'Horas'], ks.map(k => `<tr><td>${esc(lab(k))}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
+    h += `<h3>${porMes ? 'Por mes' : 'Por día'}</h3>` + (ks.length ? tablaInf([porMes ? 'Mes' : 'Día', 'Excursiones', 'Pasajeros', 'Horas', 'Ingresos'], ks.map(k => `<tr><td>${esc(lab(k))}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${hrs(m[k].min)}</td><td class="num">${clp(m[k].val)}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>');
   }
   if (S2.franja) {
     const fr = e => { const t = toM(e.inicio); return t == null ? 'Sin hora' : t < 720 ? 'Mañana (antes de 12:00)' : t < 1080 ? 'Tarde (12:00–18:00)' : 'Noche (desde 18:00)'; };
     const m = grupo(fr); const ks = ['Mañana (antes de 12:00)', 'Tarde (12:00–18:00)', 'Noche (desde 18:00)', 'Sin hora'].filter(k => m[k]); const mx = Math.max(0, ...ks.map(k => m[k].n));
     const w = grupo(e => (pd(e.fecha).getDay() + 6) % 7); const wd = [0, 1, 2, 3, 4, 5, 6].filter(k => w[k]); const mw = Math.max(0, ...wd.map(k => w[k].n));
     const DL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    h += `<h3>Por horario</h3>` + (ks.length ? tablaInf(['Horario de inicio', 'Excursiones', 'Pasajeros'], ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>')
-      + `<h3>Por día de la semana</h3>` + (wd.length ? tablaInf(['Día', 'Excursiones', 'Pasajeros'], wd.map(k => `<tr><td>${DL[k]}</td><td class="num"><b>${w[k].n}</b></td><td class="num">${w[k].pax}</td><td>${barra(w[k].n, mw)}</td></tr>`), true) : '<p>Sin datos.</p>');
+    h += `<h3>Por horario</h3>` + (ks.length ? tablaInf(['Horario de inicio', 'Excursiones', 'Pasajeros', 'Ingresos'], ks.map(k => `<tr><td>${esc(k)}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${m[k].pax}</td><td class="num">${clp(m[k].val)}</td><td>${barra(m[k].n, mx)}</td></tr>`), true) : '<p>Sin datos.</p>')
+      + `<h3>Por día de la semana</h3>` + (wd.length ? tablaInf(['Día', 'Excursiones', 'Pasajeros', 'Ingresos'], wd.map(k => `<tr><td>${DL[k]}</td><td class="num"><b>${w[k].n}</b></td><td class="num">${w[k].pax}</td><td class="num">${clp(w[k].val)}</td><td>${barra(w[k].n, mw)}</td></tr>`), true) : '<p>Sin datos.</p>');
   }
   if (S2.hues) {
-    const m = {}; ok.forEach(e => J(e.pasajeros, []).forEach(p => { if (!p.h) return; const x = m[p.h] = m[p.h] || { n: 0, acts: new Set() }; x.n++; x.acts.add(nomAct(e)); }));
+    const m = {}; ok.forEach(e => J(e.pasajeros, []).forEach(p => { if (!p.h) return; const x = m[p.h] = m[p.h] || { n: 0, acts: new Set(), val: 0 }; x.n++; x.acts.add(nomAct(e)); x.val += exValor(e) * (num(p.pax) || 1) / (exPax(e) || 1); }));
     const ks = Object.keys(m).sort((a, b) => m[b].n - m[a].n).slice(0, 20);
-    h += `<h3>Huéspedes frecuentes</h3>` + (ks.length ? tablaInf(['Huésped', 'Hab.', 'Actividades', 'Cuáles'], ks.map(k => { const hu = by('Huespedes', k) || {};
-      return `<tr><td>${esc(hu.nombre || '?')}</td><td class="num">${esc(hu.habitacion || '')}</td><td class="num"><b>${m[k].n}</b></td><td class="num" style="text-align:left"><small>${esc([...m[k].acts].join(', '))}</small></td></tr>`; })) : '<p>Sin datos.</p>');
+    h += `<h3>Huéspedes frecuentes</h3>` + (ks.length ? tablaInf(['Huésped', 'Hab.', 'Actividades', 'Gastado', 'Cuáles'], ks.map(k => { const hu = by('Huespedes', k) || {};
+      return `<tr><td>${esc(hu.nombre || '?')}</td><td class="num">${esc(hu.habitacion || '')}</td><td class="num"><b>${m[k].n}</b></td><td class="num">${clp(m[k].val)}</td><td class="num" style="text-align:left"><small>${esc([...m[k].acts].join(', '))}</small></td></tr>`; })) : '<p>Sin datos.</p>');
   }
   if (S2.detalle) {
-    h += `<h3>Detalle de excursiones (${L.length})</h3>` + (L.length ? tablaInf(['Fecha', 'Hora', 'Actividad', 'Guías', 'Pax', 'Estado', 'Pasajeros'], L.map(e => `<tr><td>${esc(fCorta(e.fecha))}</td><td class="num">${esc(e.inicio)}–${esc(finEx(e))}</td>
-      <td class="num" style="text-align:left">${esc(nomAct(e))}</td><td class="num" style="text-align:left"><small>${esc(exGuias(e).map(id => (guia(id) || {}).nombre || '?').join(', '))}</small></td><td class="num">${exPax(e)}</td><td class="num">${esc(e.estado || 'Programada')}</td>
+    h += `<h3>Detalle de excursiones (${L.length})</h3>` + (L.length ? tablaInf(['Fecha', 'Hora', 'Actividad', 'Guías', 'Pax', 'Valor', 'Estado', 'Pasajeros'], L.map(e => `<tr><td>${esc(fCorta(e.fecha))}</td><td class="num">${esc(e.inicio)}–${esc(finEx(e))}</td>
+      <td class="num" style="text-align:left">${esc(nomAct(e))}</td><td class="num" style="text-align:left"><small>${esc(exGuias(e).map(id => (guia(id) || {}).nombre || '?').join(', '))}</small></td><td class="num">${exPax(e)}</td><td class="num">${e.estado === 'Cancelada' ? '—' : clp(exValor(e))}</td><td class="num">${esc(e.estado || 'Programada')}</td>
       <td class="num" style="text-align:left"><small>${esc(J(e.pasajeros, []).map(paxNombre).join(', '))}</small></td></tr>`)) : '<p>Sin datos.</p>');
   }
   return { titulo, html: h, n: todas.length };
@@ -1418,7 +1442,7 @@ document.addEventListener('click', e => {
     'nueva-ex': () => nuevaEx(S.vista === 'dia' ? S.fecha : ''),
     'editar-ex': () => abrirEx(by('Excursiones', id)),
     'guardar-ex': () => guardarEx(),
-    'duplicar-ex': () => { exLeer(); const c = Object.assign({}, E, { id: '', estado: 'Programada', checklist: '[]', actualizado: '', actualizadoPor: '' }); abrirEx(c); toast('Copia creada: cambia la fecha o la hora y guarda'); },
+    'duplicar-ex': () => { exLeer(); const c = Object.assign({}, E, { id: '', estado: 'Programada', actualizado: '', actualizadoPor: '' }); abrirEx(c); toast('Copia creada: cambia la fecha o la hora y guarda'); },
     'px-add': () => { exLeer(); E._pax.push({ h: '', nombre: '', pax: 1 }); exPartes(); const ins = $('#expax').querySelectorAll('[data-pf="n"]'); ins[ins.length - 1].focus(); },
     'px-del': () => { exLeer(); E._pax.splice(+el.dataset.i, 1); exPartes(); },
     'ver-ex': () => { const ex = by('Excursiones', id); cerrar(); if (ex) abrirEx(ex); },

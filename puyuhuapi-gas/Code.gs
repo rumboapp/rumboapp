@@ -13,13 +13,13 @@ const TABLAS = {
   TiposTurno:  ['id', 'nombre', 'inicio', 'fin', 'color', 'esLibre'],
   Turnos:      ['id', 'fecha', 'guiaId', 'tipoId', 'nota'],
   Actividades: ['id', 'nombre', 'categoria', 'duracion', 'dificultad', 'longitud', 'capacidad', 'recursoId',
-                'descripcion', 'incluye', 'implementos', 'checklist', 'color', 'activo'],
+                'descripcion', 'incluye', 'implementos', 'checklist', 'color', 'activo', 'precio', 'precioTipo'],
   Implementos: ['id', 'nombre', 'cantidad', 'notas'],
   Recursos:    ['id', 'nombre', 'tipo', 'capacidad', 'notas'],
   Huespedes:   ['id', 'nombre', 'habitacion', 'llegada', 'salida', 'pax', 'idioma', 'telefono',
                 'restricciones', 'salud', 'tallas', 'notas'],
   Excursiones: ['id', 'fecha', 'inicio', 'fin', 'actividadId', 'guias', 'recursoId', 'pasajeros', 'estado',
-                'checklist', 'notas', 'actualizadoPor', 'actualizado']
+                'checklist', 'notas', 'actualizadoPor', 'actualizado', 'precio', 'precioTipo']
 };
 
 // Hojas que un guía puede editar (el jefe puede editar todo).

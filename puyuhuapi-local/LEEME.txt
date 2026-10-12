@@ -82,6 +82,25 @@ respalda solo cada día en la carpeta "respaldos".
   Recomendado: copia de vez en cuando la carpeta PuyuhuapiApp completa a un pendrive.
 
 
-8) ACTUALIZAR LA APP EN EL FUTURO
----------------------------------
-  Reemplaza solo  app.py  y  web/index.html . No borres la carpeta "datos".
+8) ACTUALIZAR LA APP (sin perder datos)
+--------------------------------------
+  Tus datos viven en la carpeta "datos" y NO vienen en las actualizaciones.
+  NUNCA reemplaces la carpeta PuyuhuapiApp completa: solo los archivos que se indican.
+
+  a. Cierra la app (cierra la ventana negra).
+  b. Descomprime "Actualizacion-PuyuhuapiApp.zip". Trae solo:  app.py  y  web/index.html
+  c. Copia  app.py  dentro de Documentos/PuyuhuapiApp  → "Reemplazar".
+  d. Copia  index.html  dentro de Documentos/PuyuhuapiApp/web  → "Reemplazar".
+  e. Abre la app como siempre. (Al abrir se hace solo un respaldo del día, por si acaso.)
+
+
+9) VALORES Y GANANCIAS
+----------------------
+  - En Actividades, cada actividad tiene "Valor ($)" y "Se cobra": por persona (se multiplica
+    por los pax: 2 pax × $35.000 = $70.000) o total por salida (ej. el bote completo).
+  - Al crear una excursión el valor se copia desde la actividad (lo puedes ajustar ahí mismo,
+    por ejemplo para un descuento). Si después cambias el precio de la actividad, las excursiones
+    ya guardadas mantienen su valor.
+  - Las excursiones que creaste antes de esta versión toman el valor actual de la actividad.
+  - Informes: ingresos totales, de realizadas, promedio por pasajero, y la columna Ingresos por
+    actividad, guía, categoría, fecha y horario; "Gastado" por huésped. Las canceladas no suman.
